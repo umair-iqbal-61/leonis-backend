@@ -1,6 +1,6 @@
 # Leonis Backend
 
-Express/Prisma REST API powering **Leonis** (formerly PawPal), an AI-powered pet care app. Built as a from-scratch replacement for an original Supabase backend — custom auth, nested resource routes, Cloudinary-backed storage, and a Groq LLM proxy for AI chat.
+Express/Prisma REST API for **Leonis** (formerly PawPal). It handles pet and dairy-cattle records, explainable record-quality checks, barn reporting, marketplace listings, and supply orders. It also provides account authentication, Cloudinary-backed uploads, and record-aware chat through Groq.
 
 **Live API:** `https://pawpal-backend-ekyt.onrender.com`
 **Frontend:** [pawpal.umairiqbal.tech](https://pawpal.umairiqbal.tech)
@@ -30,7 +30,8 @@ Resources are nested under their owning pet, scoped and ownership-checked via mi
 /api/pets/:petId/photos
 /api/pets/:petId/avatar
 /api/pets/:petId/chat                             — Groq proxy, pet-context aware
-/api/reminders                                    — flat, cross-pet (for the notification poller)
+/api/reminders                                    — active reminders across the owner's animals
+/api/reminders?includeInactive=true               — includes paused reminders for the overview
 ```
 
 **Middleware chain:** `validateToken` (verifies JWT, attaches `req.user`) → `verifyPetOwnership` (confirms the pet belongs to the requesting user, attaches `req.pet`) → route handler.
@@ -40,6 +41,8 @@ Resources are nested under their owning pet, scoped and ownership-checked via mi
 `User → Pet → { Meal, Weight, VetVisit, Reminder, Photo }`, all cascade-deleted with their parent pet. See `prisma/schema.prisma` for full field definitions.
 
 ## Local setup
+
+Use Node.js 24 and a dedicated development PostgreSQL database.
 
 ```bash
 npm ci
@@ -58,14 +61,19 @@ GROQ_API_KEY=
 PORT=7461
 ```
 
-Signups default to 10 requests per client IP per 15 minutes. Sign-in defaults to
-10 requests per client IP and username in the same window. These counters are
-process-local. Before deploying behind a reverse proxy, verify the hop count and
+Set `DATABASE_URL` and `JWT_SECRET` for local API use. Cloudinary settings are
+needed for uploads, and `GROQ_API_KEY` is needed for live chat. Keep real credentials
+in local or hosting configuration.
+
+Signups default to 10 requests per client IP per 15 minutes. Sign-in allows up to
+10 failed attempts per client IP and username and 30 failed attempts across
+usernames from the same IP in that window. These counters are process-local.
+Before deploying behind a reverse proxy, verify the hop count and
 set `AUTH_TRUST_PROXY_HOPS` accordingly. Leave it unset for direct local access.
 
 ### Account email and recovery
 
-New signups require email verification once account email is configured. Users
+New signups always require email verification and are unavailable when account email is unconfigured. Users
 still log in with their usernames. New passwords require at least 8 characters
 and support up to 72 UTF-8 bytes. Existing accounts can sign in normally and add
 a recovery address from **Settings → Account**. Users who have never verified an email
@@ -77,9 +85,9 @@ cannot use self-service recovery.
 3. Set `ACCOUNT_EMAIL_FROM` to `Leonis <accounts@auth.umairiqbal.tech>` and
    `ACCOUNT_EMAIL_ORIGIN` to `https://pawpal.umairiqbal.tech`. Keep Resend click
    tracking disabled for these account links.
-4. Apply the account email migration and release the frontend and backend with
-   sending settings unset. Enable the three settings after both releases are
-   ready, then verify signup and recovery with an authorized test account.
+4. Apply the account email migrations and verify that the sending settings are
+   configured before opening signup. Check signup and recovery with an
+   authorized test account.
 
 Verification links last 24 hours and require the account password. Reset links
 last 30 minutes, are single-use, and invalidate earlier sessions after a password
@@ -108,13 +116,48 @@ npm run dev
 | `npm start` | Start with plain `node` (production) |
 
 See [the v2 deployment guide](docs/deploy-v2.md) before publishing to the existing
-Render/Vercel services. `GET /health` is a public liveness endpoint only; it does
-not check database connectivity or external integrations.
+Render/Vercel services and [the v2 release results](docs/v2-release-results.md)
+for the recorded production checks. `GET /health` checks process liveness.
+Database connectivity and external integrations require separate checks.
+
+## Testing
+
+Run the database-free checks and record-quality benchmark from the backend root.
+
+```bash
+node --check index.js
+node --test test/*.test.js
+node benchmark/evaluate.js
+```
+
+Integration tests are opt-in. Create a disposable localhost PostgreSQL database
+named `leonis_smoke` and apply the checked-in migrations to it. Start a separate
+API instance on port 7462 using that same database and a development JWT secret.
+Create a private temporary directory with `mktemp -d` and set
+`LEONIS_TEST_MAILBOX` to its absolute path in both shells. Start the disposable
+server as follows to simulate email and allow the suite's signup fixture volume.
+
+```bash
+PORT=7462 AUTH_SIGNUP_LIMIT=100 LEONIS_TEST_MOCK_RESEND=1 node --import ./test/support/verifiedSignup.js index.js
+```
+
+Set the following variables in the test shell, then run `node --test test/*.test.js`.
+
+| Variable | Value |
+|---|---|
+| `LEONIS_TEST_DATABASE_URL` | Connection URL for the disposable localhost `leonis_smoke` database |
+| `LEONIS_TEST_API_URL` | `http://localhost:7462/api` |
+| `LEONIS_TEST_API` | `http://localhost:7462/api` for the record-quality integration tests |
+| `LEONIS_TEST_MAILBOX` | The same disposable directory used by the simulated email server |
+
+The integration suites create accounts and exercise order, inventory, and
+record changes. Use only the disposable database for this run. Remove the
+simulated mailbox after the run.
 
 ## Notable build decisions
 
 - **Nested over flat routing** for sub-resources: a Meal/Weight/VetVisit/Reminder/Photo only ever exists in the context of one pet, so ownership is checked once per request via middleware.
-- **One deliberate exception:** `/api/reminders` is flat — it backs a background check across *all* of a user's pets, which the nested pattern can't express without an N+1 request pattern.
+- **One deliberate exception:** `/api/reminders` lists reminders across all of the owner's animals in one request. The notification poller receives active reminders by default. The reminders overview also requests paused reminders.
 - **Dates/times** (vet visits, reminders) are explicitly parsed and anchored to UTC server-side to avoid timezone drift between client input and stored values.
 - **Pet avatars** are a single field on `Pet` (`avatarUrl`), separate from the `Photo` gallery — one current avatar, not a history.
 
@@ -127,13 +170,7 @@ not check database connectivity or external integrations.
 
 ## Marketplace API
 
-Apply the additive `20261118010000_marketplace` migration to your dedicated development database, then generate the Prisma client and restart the server:
-
-```bash
-npx prisma migrate deploy
-npx prisma generate
-npm run dev
-```
+Follow [Local setup](#local-setup) to apply the marketplace migration `20261118010000_marketplace` along with the other checked-in migrations.
 
 Public endpoints:
 - `GET /api/listings?species=cat&location=Lahore&page=1` — published listings, 20 per page; contact numbers are excluded from browse results.
@@ -161,13 +198,7 @@ An opt-in PostgreSQL integration test is available at `test/listings.integration
 
 ## Single-seller store
 
-Apply the additive `20261119000000_store` migration to your confirmed development database, generate the client, and restart:
-
-```bash
-npx prisma migrate deploy
-npx prisma generate
-npm run dev
-```
+Follow [Local setup](#local-setup) to apply the store migration `20261119000000_store` before using checkout or store administration.
 
 After creating/signing up the intended account, grant store-admin access from this repository root:
 

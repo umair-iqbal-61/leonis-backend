@@ -1,14 +1,20 @@
 import { changeAnimal } from '../quality/service.js'
 import express from 'express'
 import prisma from '../lib/prisma.js'
+import { optionalText, requiredText } from '../lib/careInput.js'
 
 const router = express.Router()
 
+function mealError({ name, amount, notes }, creating = false) {
+  if ((creating || name !== undefined) && !requiredText(name)) return { code: 'MEAL_NAME_REQUIRED', message: 'Enter a meal name.' }
+  if (!optionalText(amount) || !optionalText(notes)) return { code: 'INVALID_MEAL_TEXT', message: 'Enter amount and notes as text.' }
+}
+
 // CREATE a meal for specific pet
 router.post('/meals', async (req, res) => {
-  const { name, amount, notes } = req.body
-
-  if (!name) return res.status(400).json({ message: "Name is required!" })
+  const { name, amount, notes } = req.body ?? {}
+  const validationError = mealError({ name, amount, notes }, true)
+  if (validationError) return res.status(400).json(validationError)
 
   try {
     const meal = await changeAnimal(req.pet.id, tx => tx.meal.create({
@@ -67,7 +73,9 @@ router.get('/meals/:mealId', async (req, res) => {
 
 // UPDATE a meal for specific pet
 router.patch('/meals/:mealId', async (req, res) => {
-  const { name, amount, notes } = req.body
+  const { name, amount, notes } = req.body ?? {}
+  const validationError = mealError({ name, amount, notes })
+  if (validationError) return res.status(400).json(validationError)
 
   try {
     const updateMeal = await changeAnimal(req.pet.id, tx => tx.meal.update({

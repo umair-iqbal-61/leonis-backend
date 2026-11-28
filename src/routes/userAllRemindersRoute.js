@@ -10,8 +10,9 @@ router.get('/reminders', async (req, res) => {
         pet: {
           userId: req.user.userId
         },
-        isActive: true
+        ...(req.query.includeInactive === 'true' ? {} : { isActive: true })
       },
+      orderBy: { id: 'desc' },
       include: {
         pet: {
           select: {

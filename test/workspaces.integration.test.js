@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
+import { signupTestAccount } from './support/verifiedSignup.js'
 const database = process.env.LEONIS_TEST_DATABASE_URL, api = process.env.LEONIS_TEST_API_URL
 
 test('workspace choices persist per account without affecting records, ownership or roles', { skip: !database || !api }, async () => {
@@ -21,7 +22,7 @@ test('workspace choices persist per account without affecting records, ownership
     await request('/auth/register', null, 'POST', { username: 'invalid-' + randomUUID(), password: 'disposable-password', workspace: 'ADMIN' }, 400)
     for (const workspace of ['PETS', 'LIVESTOCK', 'BOTH', undefined]) {
       const username = 'workspace-test-' + randomUUID()
-      const { token } = await request('/auth/register', null, 'POST', { username, password: 'disposable-password', workspace, isStoreAdmin: true })
+      const { token } = await signupTestAccount(api, { username, password: 'disposable-password', workspace, isStoreAdmin: true })
       const user = await prisma.user.findUniqueOrThrow({ where: { username } })
       users.push({ ...user, token })
       const data = await request('/account/workspaces', token)

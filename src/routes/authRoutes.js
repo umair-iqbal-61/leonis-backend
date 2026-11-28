@@ -11,10 +11,12 @@ const router = express.Router()
 router.use(accountRecoveryRoutes)
 const signupLimit = Number(process.env.AUTH_SIGNUP_LIMIT ?? 10)
 const registerThrottle = authThrottle(Number.isInteger(signupLimit) && signupLimit > 0 && signupLimit <= 100 ? signupLimit : 10, req => req.ip)
+const failedLogin = res => res.locals.invalidLogin === true
+const loginSourceThrottle = authThrottle(30, req => req.ip, failedLogin)
 const loginThrottle = authThrottle(10, req => {
   const username = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase().slice(0, 64) : ''
   return `${req.ip}|${username}`
-})
+}, failedLogin)
 
 router.post('/register', registerThrottle, async (req, res) => {
   const { username, password, workspace, email } = req.body ?? {}
@@ -29,35 +31,34 @@ router.post('/register', registerThrottle, async (req, res) => {
 
   const preferences = signupWorkspace(workspace)
   if (!preferences) return res.status(400).json({ message: 'INVALID_WORKSPACE' })
-  const requiresEmailVerification = accountEmailEnabled()
+  if (!accountEmailEnabled()) {
+    return res.status(503).json({ code: 'EMAIL_DISABLED', message: 'Signups are temporarily unavailable. Please try again later.' })
+  }
   const address = accountEmail(email)
-  if (requiresEmailVerification && !address) {
+  if (!address) {
     return res.status(400).json({ code: 'INVALID_EMAIL', message: 'Enter a valid email address.' })
   }
 
   try {
     const existing = await prisma.user.findFirst({ where: { username: { equals: canonicalName, mode: 'insensitive' } }, select: { id: true } })
     if (existing) return res.status(409).json({ code: 'USERNAME_TAKEN', message: 'Username already taken.' })
-    if (requiresEmailVerification && await prisma.user.findUnique({ where: { email: address }, select: { id: true } })) {
+    if (await prisma.user.findUnique({ where: { email: address }, select: { id: true } })) {
       return res.status(409).json({ code: 'EMAIL_UNAVAILABLE', message: 'That email address cannot be used for this account.' })
     }
     const hashedPassword = await bcrypt.hash(password, 10)
-    const verification = requiresEmailVerification ? newVerification(address) : null
-    const user = await prisma.user.create({
+    const verification = newVerification(address)
+    await prisma.user.create({
       data: {
         username: canonicalName,
         password: hashedPassword,
-        requiresEmailVerification,
-        ...verification?.data,
+        requiresEmailVerification: true,
+        ...verification.data,
         ...preferences
       }
     })
 
-    if (verification) {
-      const sent = await sendAccountMail(address, verification.token, 'verify')
-      return res.status(202).json({ verificationRequired: true, sent })
-    }
-    res.json({ token: issueSession(user) })
+    const sent = await sendAccountMail(address, verification.token, 'verify')
+    return res.status(202).json({ verificationRequired: true, sent })
 
   } catch (error) {
     if (error.code === 'P2002') {
@@ -67,9 +68,12 @@ router.post('/register', registerThrottle, async (req, res) => {
   }
 })
 
-router.post('/login', loginThrottle, async (req, res) => {
+router.post('/login', loginSourceThrottle, loginThrottle, async (req, res) => {
   const { username, password } = req.body ?? {}
-  const invalid = () => res.status(400).json({ code: 'INVALID_CREDENTIALS', message: 'Invalid username or password.' })
+  const invalid = () => {
+    res.locals.invalidLogin = true
+    return res.status(400).json({ code: 'INVALID_CREDENTIALS', message: 'Invalid username or password.' })
+  }
 
   if (typeof username !== 'string' || !username || typeof password !== 'string' || !password) return invalid()
 

@@ -2,11 +2,12 @@ import { Router } from 'express'
 import { qualityReport, qualitySnapshot, withAnimalLock } from '../quality/service.js'
 
 import { speciesGuide } from '../quality/speciesGuide.js'
+import { vaccinationGuide } from '../quality/vaccinationCatalog.js'
 
 const router = Router()
 
 router.get('/guide', (req, res) => {
-  res.json({ data: speciesGuide(req.pet) })
+  res.json({ data: speciesGuide(req.pet), vaccination: vaccinationGuide(req.pet.species) })
 })
 
 async function report(req, res) {

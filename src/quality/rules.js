@@ -8,6 +8,7 @@ export const ruleCatalog = {
   milkValid: ['validity', 'high'],
   dateValid: ['validity', 'high'],
   visitOrder: ['consistency', 'high'],
+  vaccinationOrder: ['consistency', 'high'],
   calvingOrder: ['consistency', 'medium'],
   weightChange: ['consistency', 'medium'],
   duplicate: ['uniqueness', 'medium'],
@@ -90,6 +91,16 @@ export function assess(animal, { asOf, baseline = false }) {
       })
     }
   }
+  const vaccinations = animal.vaccinations ?? []
+  for (const item of vaccinations) {
+    validDate('vaccination', item, 'dateGiven')
+    if (!baseline && timestamp(item.nextDue) < timestamp(item.dateGiven)) {
+      add('vaccinationOrder', [record('vaccination', item, ['dateGiven', 'nextDue'])], {
+        given: new Date(item.dateGiven).toISOString().slice(0, 10),
+        due: new Date(item.nextDue).toISOString().slice(0, 10),
+      })
+    }
+  }
   if (animal.species === 'dairy-cattle') {
     for (const item of animal.dairyRecords) {
       validDate('dairy', item, 'recordedOn')
@@ -122,7 +133,7 @@ export function assess(animal, { asOf, baseline = false }) {
   for (const item of dairy.filter(item => item.kind === 'CALVING')) {
     const date = timestamp(item.recordedOn)
     const earlier = breeding.some(entry => timestamp(entry.recordedOn) < date)
-    const later = breeding.filter(entry => timestamp(entry.recordedOn) >= date)
+    const later = breeding.filter(entry => timestamp(entry.recordedOn) > date)
       .sort((a, b) => timestamp(a.recordedOn) - timestamp(b.recordedOn) || a.id - b.id)[0]
     if (!earlier && later) {
       add('calvingOrder', [record('dairy', item, ['recordedOn']), record('dairy', later, ['recordedOn'])], {
@@ -135,6 +146,7 @@ export function assess(animal, { asOf, baseline = false }) {
   const groups = [
     ['meal', animal.meals, 'createdAt', ['name', 'amount', 'createdAt'], item => normalized(item.name)],
     ['vetVisit', animal.vetVisits, 'visitDate', ['reason', 'vetName', 'visitDate'], item => normalized(item.reason)],
+    ['vaccination', vaccinations, 'dateGiven', ['vaccineName', 'dateGiven'], item => normalized(item.vaccineName)],
     ['dairy', dairy, 'recordedOn', ['kind', 'recordedOn', 'liters', 'session'], item => item.kind],
   ]
   for (const [type, entries, dateField, fields, label] of groups) {

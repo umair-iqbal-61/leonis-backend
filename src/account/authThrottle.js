@@ -1,7 +1,7 @@
 const WINDOW_MS = 15 * 60 * 1000
 const CAPACITY = 10_000
 
-export function authThrottle(limit, keyFor) {
+export function authThrottle(limit, keyFor, keepAttempt) {
   const buckets = new Map()
   let nextSweep = 0
 
@@ -20,8 +20,17 @@ export function authThrottle(limit, keyFor) {
       return res.status(429).json({ code: 'AUTH_RATE_LIMIT', message: 'Too many attempts. Please try again later.' })
     }
 
-    if (bucket) bucket.count++
-    else buckets.set(key, { count: 1, until: now + WINDOW_MS })
+    if (!bucket) {
+      bucket = { count: 0, until: now + WINDOW_MS }
+      buckets.set(key, bucket)
+    }
+    bucket.count++
+    // Reserve capacity before checking credentials so concurrent requests are bounded.
+    if (keepAttempt) res.once('finish', () => {
+      if (keepAttempt(res)) return
+      bucket.count--
+      if (bucket.count === 0 && buckets.get(key) === bucket) buckets.delete(key)
+    })
     next()
   }
 }

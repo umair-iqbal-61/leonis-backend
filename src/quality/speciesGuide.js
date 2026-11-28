@@ -1,4 +1,5 @@
 import { assess } from './rules.js'
+import { missingVaccinations, vaccinationGuide } from './vaccinationCatalog.js'
 
 const nutritionSource = {
   title: 'AAHA Nutrition and Weight Management Guidelines — Screening Evaluation',
@@ -81,5 +82,14 @@ export function assessRecordExpectations(animal) {
 }
 
 export function assessRecordQuality(animal, options) {
-  return [...assess(animal, options), ...assessRecordExpectations(animal)]
+  const findings = [...assess(animal, options), ...assessRecordExpectations(animal)]
+  const missing = missingVaccinations(animal.species, animal.vaccinations ?? [])
+  if (missing.length) {
+    findings.push({
+      ruleId: 'vaccinationHistoryMissing', dimension: 'completeness', severity: 'medium',
+      explanationKey: 'vaccinationHistoryMissing', parameters: { species: animal.species, missing },
+      records: [{ type: 'profile', id: animal.id, fields: [] }],
+    })
+  }
+  return findings
 }

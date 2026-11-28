@@ -170,6 +170,8 @@ No production settings, secrets, migrations or deployments were changed.
 - [Prisma ORM release status](https://www.prisma.io/docs/orm/release-status) documents the Prisma 8 CLI transition and the need to retain Prisma 7 for the existing generate and migration workflow. With owner approval, evaluate a scoped npm override to `3.22.1` on development and verify dependency resolution, client generation, migration commands and backend tests before considering manual publication. The override needs compatibility testing because it replaces an exact upstream pin.
 - **Use / limits:** [release results](docs/v2-release-results.md) tracks compatible dependency maintenance as follow-up. No automatic major Prisma downgrade, package upgrade or lockfile change was made. Any upgrade needs owner approval and targeted compatibility checks.
 
+**Development verification, 21 November 2026:** the owner approved testing the scoped npm override in `package.json` and `package-lock.json`. A Node.js 24 clean install resolved `@prisma/config@7.10.1` to `effect@3.22.1`, with Prisma versions unchanged. `npm audit --omit=dev` reported zero vulnerabilities. Prisma generated the client, applied all ten existing migrations to disposable local PostgreSQL 18, reported no pending migrations on a repeat deploy, and confirmed migration status. All 63 backend tests passed, including the six API integration tests. This verifies compatibility in the disposable environment. The production build and database were outside the test scope.
+
 ### Owner-confirmed production login recovery
 
 **Recorded:** 20 November 2026; source is the owner's report and inspected local reset-script behavior, not external research.
@@ -178,12 +180,13 @@ No production settings, secrets, migrations or deployments were changed.
 - The supplied command checked the confirmed production endpoint/database before running `scripts/resetPassword.js umairiqbal`. The owner confirmed the new password works on the live website.
 - **Limits:** the existing reset script remains untracked. Login was confirmed by the owner; remaining authenticated features were not independently rechecked after release. See [release results](docs/v2-release-results.md).
 
-### Account safeguards
+### Account and upload safeguards
 
 **Checked:** 27 November 2026.
 
 - [OWASP Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html) informs the minimum length for new passwords and login throttling in the account routes. Legacy passwords are still checked against their existing hashes.
 - [Express proxy guidance](https://expressjs.com/en/guide/behind-proxies/) informs the configurable proxy hop count used by the API rate limits. Local testing uses direct access. Production proxy configuration must be verified before deployment; the counters are process-local.
+- [Cloudinary upload parameters](https://cloudinary.com/documentation/upload_parameters) documents default public delivery. Current upload changes enforce file size and format. Delivery privacy for existing assets remains unverified.
 
 ### Email verification and password reset
 
@@ -193,3 +196,16 @@ No production settings, secrets, migrations or deployments were changed.
 ### Settings credential changes
 
 - [OWASP Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#changing-a-users-registered-email-address) informs password re-entry for credential changes and separate approval links for the current and proposed email. The active recovery address stays in place until both links are confirmed. Password changes rotate session credentials and clear outstanding recovery links.
+
+### Vaccination record categories
+
+**Checked:** 28 November 2026.
+
+- [WSAVA 2024 vaccination guidelines](https://doi.org/10.1111/jsap.13718) inform the selected dog and cat categories and which categories the corresponding combination records cover. The application does not infer a schedule or imply that this subset covers all regional or individual needs.
+- [Punjab Livestock Disease Surveillance Plan 2025–26](https://adrspunjab.gov.pk/images/pdfdoc/Livestock%20Disease%20Surveillance%20Plan%202025-26.pdf) covers foot-and-mouth disease and haemorrhagic septicaemia. These are selected cattle record categories rather than a comprehensive schedule. A missing record is a prompt to review Leonis data.
+
+### Gallery photo deletion
+
+**Checked:** 28 November 2026.
+
+- [Cloudinary Upload API](https://cloudinary.com/documentation/image_upload_api_reference#destroy) informs single-image deletion and cache invalidation in `src/routes/photoRoutes.js`. Leonis retains the gallery record when storage cannot confirm deletion. Cloudinary notes that CDN invalidation may take time to propagate.

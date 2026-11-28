@@ -57,6 +57,7 @@ model Pet {
   meals     Meal[]
   weights   Weight[]
   vetVisits VetVisit[]
+  vaccinations Vaccination[]
   reminders Reminder[]
   photos    Photo[]
   dairyRecords DairyRecord[]
@@ -99,6 +100,19 @@ model VetVisit {
   updatedAt DateTime  @updatedAt
   petId     Int
   pet       Pet       @relation(fields: [petId], references: [id], onDelete: Cascade)
+}
+
+model Vaccination {
+  id           Int      @id @default(autoincrement())
+  petId        Int
+  pet          Pet      @relation(fields: [petId], references: [id], onDelete: Cascade)
+  vaccineKey   String?
+  vaccineName  String
+  dateGiven    DateTime @db.Date
+  nextDue      DateTime? @db.Date
+  vetName      String?
+  notes        String?
+  @@index([petId, dateGiven])
 }
 
 model Reminder {

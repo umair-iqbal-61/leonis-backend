@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
+import { signupTestAccount } from './support/verifiedSignup.js'
 const database = process.env.LEONIS_TEST_DATABASE_URL, api = process.env.LEONIS_TEST_API_URL
 
 test('store roles, authoritative checkout, quotes, inventory and idempotency on PostgreSQL', { skip: !database || !api }, async () => {
@@ -19,8 +20,7 @@ test('store roles, authoritative checkout, quotes, inventory and idempotency on 
   try {
     for (let i = 0; i < 3; i++) {
       const username = 'store-test-' + Date.now() + '-' + i
-      const response = await fetch(api + '/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password: 'disposable-password', isStoreAdmin: true }) })
-      const { token } = await response.json()
+      const { token } = await signupTestAccount(api, { username, password: 'disposable-password', isStoreAdmin: true })
       const user = await prisma.user.findUniqueOrThrow({ where: { username } })
       assert.equal(user.isStoreAdmin, false)
       users.push({ ...user, token })

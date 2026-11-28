@@ -1,6 +1,7 @@
 // Opt-in only: use the disposable localhost leonis_smoke database and backend on port 7462.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { signupTestAccount } from './support/verifiedSignup.js'
 const database = process.env.LEONIS_TEST_DATABASE_URL
 const api = process.env.LEONIS_TEST_API_URL
 const enabled = database && api
@@ -21,7 +22,7 @@ test('marketplace lifecycle, privacy, ownership and filters against PostgreSQL',
   try {
     for (let i = 0; i < 2; i++) {
       const username = `market-smoke-${Date.now()}-${i}`
-      const session = await request('/auth/register', null, 'POST', { username, password: 'disposable-password' })
+      const session = await signupTestAccount(api, { username, password: 'disposable-password' })
       const user = await prisma.user.findUniqueOrThrow({ where: { username } })
       users.push({ ...user, token: session.token })
     }

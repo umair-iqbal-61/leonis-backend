@@ -1,30 +1,39 @@
 import express from 'express'
 import prisma from '../lib/prisma.js'
 import { parseTime } from '../lib/parseTime.js'
+import { requiredText } from '../lib/careInput.js'
 
 const router = express.Router()
+const repeatDays = new Set(['daily', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'])
+const reminderTypes = new Set(['feeding', 'medication', 'vet', 'grooming', 'other'])
+const missingDays = { code: 'INVALID_REMINDER_DAYS', message: 'Select at least one valid reminder day.' }
+const invalidTime = { code: 'INVALID_REMINDER_TIME', message: 'Enter a valid reminder time.' }
+const validDays = days => Array.isArray(days) && days.length > 0 && days.every(day => repeatDays.has(day))
+
+function reminderInput({ title, type, remindAt, days, isActive }, creating = false) {
+  if ((creating || title !== undefined) && (!requiredText(title) || title.trim().length > 100)) {
+    return { error: { code: 'INVALID_REMINDER_TITLE', message: 'Enter a reminder title of 100 characters or fewer.' } }
+  }
+  if ((creating || type !== undefined) && !reminderTypes.has(type)) {
+    return { error: { code: 'INVALID_REMINDER_TYPE', message: 'Choose a valid reminder type.' } }
+  }
+  if (isActive !== undefined && typeof isActive !== 'boolean') {
+    return { error: { code: 'INVALID_REMINDER_ACTIVE', message: 'Set the reminder to active or paused.' } }
+  }
+  if ((creating || days !== undefined) && !validDays(days)) return { error: missingDays }
+  const parsedTime = parseTime(remindAt)
+  if (parsedTime === null || (creating && parsedTime === undefined)) return { error: invalidTime }
+  return { data: { title: title?.trim(), type, remindAt: parsedTime, days, isActive } }
+}
 
 // CREATE a reminder for specific pet
 router.post('/reminders', async (req, res) => {
-  const { title, type, remindAt, days, isActive } = req.body
-
-  if (!title || !type || !remindAt || days.length === 0) return res.status(400).json({ message: "Please fill all the fields!" })
-
-  const parsedTime = parseTime(remindAt)
-  if (remindAt && parsedTime === null) {
-    return res.status(400).json({ message: "Invalid remindAt format" })
-  }
+  const { error, data } = reminderInput(req.body ?? {}, true)
+  if (error) return res.status(400).json(error)
 
   try {
     const newReminder = await prisma.reminder.create({
-      data: {
-        title,
-        type,
-        remindAt: parsedTime,
-        days,
-        isActive,
-        petId: req.pet.id
-      }
+      data: { ...data, petId: req.pet.id }
     })
 
     res.status(201).json({ data: newReminder })
@@ -74,12 +83,8 @@ router.get('/reminders/:reminderId', async (req, res) => {
 
 // UPDATE a reminder for specific pet
 router.patch('/reminders/:reminderId', async (req, res) => {
-  const { title, type, remindAt, days, isActive } = req.body
-
-  const parsedTime = parseTime(remindAt)
-  if (remindAt && parsedTime === null) {
-    return res.status(400).json({ message: "Invalid remindAt format" })
-  }
+  const { error, data } = reminderInput(req.body ?? {})
+  if (error) return res.status(400).json(error)
 
   try {
     const updateReminder = await prisma.reminder.update({
@@ -87,13 +92,7 @@ router.patch('/reminders/:reminderId', async (req, res) => {
         id: parseInt(req.params.reminderId),
         petId: req.pet.id
       },
-      data: {
-        title,
-        type,
-        remindAt: parsedTime,
-        days,
-        isActive
-      }
+      data
     })
 
     res.json({ message: "Reminder successfully updated!", data: updateReminder })

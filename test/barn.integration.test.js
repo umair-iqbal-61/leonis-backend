@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
+import { signupTestAccount } from './support/verifiedSignup.js'
 const database = process.env.LEONIS_TEST_DATABASE_URL, api = process.env.LEONIS_TEST_API_URL
 
 test('barn ownership, transfers, ledger history, settlement and report integrity on PostgreSQL', { skip: !database || !api }, async () => {
@@ -21,7 +22,7 @@ test('barn ownership, transfers, ledger history, settlement and report integrity
   try {
     for (let i = 0; i < 2; i++) {
       const username = 'barn-smoke-' + randomUUID()
-      const { token } = await request('/auth/register', null, 'POST', { username, password: 'disposable-password' })
+      const { token } = await signupTestAccount(api, { username, password: 'disposable-password' })
       const user = await prisma.user.findUniqueOrThrow({ where: { username } })
       users.push({ ...user, token })
     }

@@ -13,7 +13,7 @@ and show the existing unavailable-guide message.
 | weightHistoryMissing | Dog or cat with a saved vet visit, no profile weight and no weight logs | Enter an available weight, or dismiss if not applicable |
 | breedingHistoryMissing | Dairy cattle with a calving record and no breeding records | Enter available breeding history, or dismiss if unknown |
 
-Both findings have medium severity and concern missing information in Leonis.
+These two findings have medium severity and concern missing information in Leonis.
 They do not determine whether an examination or breeding event actually
 occurred. These trigger conditions and severity are application policy derived
 from the record-keeping references, not requirements stated by those sources.
@@ -32,9 +32,13 @@ The API report adds a `source` object for these findings so the review screen
 and printed report can show the reference. No database migration is required.
 Existing review persistence and automatic refresh on record changes apply.
 
-Vaccination-due rules need structured vaccination records, age and location
-context. They are deferred. No vaccination dates or numeric breed ranges are
-inferred from general breed descriptions.
+Structured vaccination records support a selected list of categories for dogs,
+cats, and dairy cattle. An exact named entry or matching combination can cover
+a category. Missing entries are grouped in one medium-severity finding per
+animal with the applicable source link. The guide lists the selected categories.
+An overdue label uses only the optional next due date provided by the owner.
+The app does not generate a vaccination schedule or infer vaccination dates from
+breed descriptions.
 
 ## Evaluation scope
 

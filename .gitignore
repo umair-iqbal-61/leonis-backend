@@ -1,14 +1,23 @@
 node_modules/
-.env
 dist/
 build/
+/coverage/
 *.log
-/src/generated/prisma
+/src/generated/prisma/
+
+# Local configuration
+/.env
+/.env.*
+!/.env.example
+/.aws/credentials
+
+# Local tooling
 .agents
 .claude
 .vscode
 .windsurf
-plan.md
+/plan.md
+/scripts/resetPassword.js
 
 # Private release exports and restore-verification records
 /.local-backups/

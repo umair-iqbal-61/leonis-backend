@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { signupTestAccount } from './support/verifiedSignup.js'
 
 const api = process.env.LEONIS_TEST_API
+
+const otherFindings = report => report.findings.filter(item => item.ruleId !== 'vaccinationHistoryMissing')
 
 test('owner can review and resolve automatically refreshed findings', { skip: !api }, async () => {
   async function request(path, { token, method = 'GET', body, expected = 200 } = {}) {
@@ -15,8 +18,8 @@ test('owner can review and resolve automatically refreshed findings', { skip: !a
     return payload.data ?? payload
   }
 
-  const register = username => request('/auth/register', {
-    method: 'POST', body: { username: `quality-${username}-${crypto.randomUUID()}`, password: crypto.randomUUID() },
+  const register = username => signupTestAccount(api, {
+    username: `quality-${username}-${crypto.randomUUID()}`, password: crypto.randomUUID(),
   })
   const { token } = await register('owner')
   const other = (await register('other')).token
@@ -29,8 +32,8 @@ test('owner can review and resolve automatically refreshed findings', { skip: !a
   try {
     const stored = await request(base + '/dairy', { token, method: 'POST', expected: 201, body: record })
     let report = await request(base + '/quality', { token })
-    assert.equal(report.counts.active, 1)
-    const [finding] = report.findings
+    assert.equal(otherFindings(report).filter(item => item.active).length, 1)
+    const [finding] = otherFindings(report)
     assert.equal(finding.ruleId, 'milkRequired')
 
     await request(base + '/quality', { token: other, expected: 404 })
@@ -54,23 +57,24 @@ test('owner can review and resolve automatically refreshed findings', { skip: !a
       request(base + '/quality/check', { token, method: 'POST' }),
     ])
     for (const result of [recheck, repeated]) {
-      assert.equal(result.findings.length, 1)
-      assert.equal(result.findings[0].id, finding.id)
-      assert.equal(result.findings[0].status, 'REVIEWED')
+      const findings = otherFindings(result)
+      assert.equal(findings.length, 1)
+      assert.equal(findings[0].id, finding.id)
+      assert.equal(findings[0].status, 'REVIEWED')
     }
     await request(base + '/dairy/' + stored.id, { token, method: 'PUT', body: { ...record, liters: 12 } })
     await request(reviewPath, { token, method: 'PATCH', body: { status: 'RESOLVED' } })
     report = await request(base + '/quality', { token })
-    assert.equal(report.counts.active, 0)
+    assert.equal(otherFindings(report).filter(item => item.active).length, 0)
     assert.equal(report.counts.resolved, 1)
-    assert.equal(report.findings[0].id, finding.id)
+    assert.equal(otherFindings(report)[0].id, finding.id)
     await request(base + '/dairy/' + stored.id, {
       token, method: 'PUT', body: { ...record, liters: 12, session: 'MORNING' },
     })
     const evening = await request(base + '/dairy', {
       token, method: 'POST', expected: 201, body: { ...record, liters: 12, session: 'EVENING' },
     })
-    assert.equal((await request(base + '/quality', { token })).counts.active, 0)
+    assert.equal(otherFindings(await request(base + '/quality', { token })).filter(item => item.active).length, 0)
     const preserved = await request(base + '/dairy/' + stored.id, {
       token, method: 'PUT', body: { ...record, liters: 12 },
     })
@@ -87,6 +91,23 @@ test('owner can review and resolve automatically refreshed findings', { skip: !a
       token, method: 'PUT', body: { ...record, liters: 12, session: null },
     })
     assert.equal(cleared.session, null)
+
+    const vetPath = base + '/vetvisits'
+    const visit = await request(vetPath, {
+      token, method: 'POST', expected: 201,
+      body: { reason: 'Checkup', visitDate: '2025-06-15', nextVisit: '2025-06-12' },
+    })
+    const beforeEdit = await request(base + '/quality', { token })
+    const orderFinding = beforeEdit.findings.find(item => item.ruleId === 'visitOrder')
+    assert.equal(orderFinding?.status, 'OPEN')
+    const orderReviewPath = base + '/quality/findings/' + orderFinding.id
+    await request(orderReviewPath, { token, method: 'PATCH', body: { status: 'REVIEWED' } })
+    await request(vetPath + '/' + visit.id, { token, method: 'PATCH', body: { nextVisit: '2025-06-11' } })
+    const afterEdit = await request(base + '/quality', { token })
+    const reopened = afterEdit.findings.find(item => item.id === orderFinding.id)
+    assert.equal(reopened.active, true)
+    assert.equal(reopened.status, 'OPEN')
+    assert.equal(reopened.reviewedAt, null)
   } finally {
     await request(base, { token, method: 'DELETE' })
   }
@@ -102,10 +123,10 @@ test('species findings clear after record entry and remain owner-scoped', { skip
     assert.equal(response.status, status, JSON.stringify(payload))
     return payload.data ?? payload
   }
-  const { token } = await request('/auth/register', null, 'POST', {
+  const { token } = await signupTestAccount(api, {
     username: 'species-' + crypto.randomUUID(), password: crypto.randomUUID(),
   })
-  const other = await request('/auth/register', null, 'POST', {
+  const other = await signupTestAccount(api, {
     username: 'species-other-' + crypto.randomUUID(), password: crypto.randomUUID(),
   })
   const pet = await request('/pets', token, 'POST', { name: 'Species test', species: 'cat' }, 201)

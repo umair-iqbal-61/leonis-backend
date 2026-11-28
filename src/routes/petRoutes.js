@@ -1,14 +1,26 @@
 import { changeAnimal, createAnimal } from '../quality/service.js'
 import express from 'express'
 import prisma from '../lib/prisma.js'
+import { optionalText, positiveWeight, requiredText } from '../lib/careInput.js'
+import { listingSpecies as animalSpecies } from '../lib/listings.js'
 
 const router = express.Router()
+const genders = ['male', 'female', 'unknown']
+
+function profileError({ name, species, gender, breed, age, weight, notes }, creating = false) {
+  if ((creating || name !== undefined) && !requiredText(name)) return { code: 'ANIMAL_NAME_REQUIRED', message: 'Enter an animal name.' }
+  if ((creating || species !== undefined) && !animalSpecies.includes(species)) return { code: 'INVALID_ANIMAL_SPECIES', message: 'Choose a supported animal species.' }
+  if (gender != null && !genders.includes(gender)) return { code: 'INVALID_ANIMAL_GENDER', message: 'Choose male, female, or unknown for gender.' }
+  if (age != null && (!Number.isInteger(age) || age < 0 || age > 2147483647)) return { code: 'INVALID_ANIMAL_AGE', message: 'Enter age as a non-negative whole number.' }
+  if (weight != null && !positiveWeight(weight)) return { code: 'INVALID_WEIGHT', message: 'Enter a valid weight greater than zero.' }
+  if (!optionalText(breed) || !optionalText(notes)) return { code: 'INVALID_ANIMAL_TEXT', message: 'Enter breed and notes as text.' }
+}
 
 // CREATE a pet
 router.post('/pets', async (req, res) => {
-  const { name, species, gender, breed, age, weight, notes } = req.body
-
-  if (!name || !species) return res.status(400).json({ message: "Name and species are required!" })
+  const { name, species, gender, breed, age, weight, notes } = req.body ?? {}
+  const validationError = profileError({ name, species, gender, breed, age, weight, notes }, true)
+  if (validationError) return res.status(400).json(validationError)
 
   try {
     const pet = await createAnimal(tx => tx.pet.create({
@@ -72,7 +84,9 @@ router.get('/pets/:id', async (req, res) => {
 
 // UPDATE a pet
 router.patch('/pets/:id', async (req, res) => {
-  const { name, species, gender, breed, age, weight, notes } = req.body
+  const { name, species, gender, breed, age, weight, notes } = req.body ?? {}
+  const validationError = profileError({ name, species, gender, breed, age, weight, notes })
+  if (validationError) return res.status(400).json(validationError)
 
   try {
     const updatePet = await changeAnimal(parseInt(req.params.id, 10), tx => tx.pet.update({

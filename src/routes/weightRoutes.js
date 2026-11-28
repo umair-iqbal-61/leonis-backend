@@ -1,9 +1,9 @@
 import { changeAnimal } from '../quality/service.js'
 import express from 'express'
 import prisma from '../lib/prisma.js'
+import { optionalText, positiveWeight } from '../lib/careInput.js'
 
 const router = express.Router()
-const positiveWeight = value => ['number', 'string'].includes(typeof value) && Number.isFinite(Number(value)) && Number(value) > 0
 
 function invalidWeight(res) {
   return res.status(400).json({ code: 'INVALID_WEIGHT', message: 'Enter a weight greater than zero.' })
@@ -11,9 +11,10 @@ function invalidWeight(res) {
 
 // CREATE a weight for specific pet
 router.post('/weights', async (req, res) => {
-  const { weight, notes } = req.body
+  const { weight, notes } = req.body ?? {}
 
   if (!positiveWeight(weight)) return invalidWeight(res)
+  if (!optionalText(notes)) return res.status(400).json({ code: 'INVALID_WEIGHT_NOTES', message: 'Enter notes as text.' })
 
   try {
     const newWeight = await changeAnimal(req.pet.id, tx => tx.weight.create({
@@ -71,8 +72,9 @@ router.get('/weights/:weightId', async (req, res) => {
 
 // UPDATE a weight for specific pet
 router.patch('/weights/:weightId', async (req, res) => {
-  const { weight, notes } = req.body
+  const { weight, notes } = req.body ?? {}
   if (weight !== undefined && !positiveWeight(weight)) return invalidWeight(res)
+  if (!optionalText(notes)) return res.status(400).json({ code: 'INVALID_WEIGHT_NOTES', message: 'Enter notes as text.' })
 
   try {
     const updateWeight = await changeAnimal(req.pet.id, tx => tx.weight.update({

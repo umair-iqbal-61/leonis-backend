@@ -14,6 +14,7 @@ import photoRoutes from './src/routes/photoRoutes.js'
 import avatarRoutes from './src/routes/avatarRoutes.js'
 import qualityRoutes from './src/routes/qualityRoutes.js'
 import dairyRoutes from './src/routes/dairyRoutes.js'
+import vaccinationRoutes from './src/routes/vaccinationRoutes.js'
 import chatRoutes from './src/routes/chatRoutes.js'
 import listingRoutes from './src/routes/listingRoutes.js'
 import storeRoutes from './src/routes/storeRoutes.js'
@@ -54,7 +55,7 @@ app.use('/api/pets/:petId', validateToken, verifyPetOwnership, photoRoutes)
 app.use('/api/pets/:petId', validateToken, verifyPetOwnership, avatarRoutes)
 
 app.use('/api/pets/:petId', validateToken, verifyPetOwnership, chatRoutes)
-app.use('/api/pets/:petId', validateToken, verifyPetOwnership, dairyRoutes, qualityRoutes)
+app.use('/api/pets/:petId', validateToken, verifyPetOwnership, dairyRoutes, vaccinationRoutes, qualityRoutes)
 
 app.use('/api', validateToken, userAllRemindersRoute)
 

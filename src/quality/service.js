@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto'
 import prisma from '../lib/prisma.js'
 import { assessRecordQuality, expectationSources } from './speciesGuide.js'
+import { vaccinationGuide } from './vaccinationCatalog.js'
 
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
 function indexRecords(animal) {
   const sources = {
     profile: [animal], weight: animal.weights, meal: animal.meals,
-    vetVisit: animal.vetVisits, dairy: animal.dairyRecords,
+    vetVisit: animal.vetVisits, dairy: animal.dairyRecords, vaccination: animal.vaccinations ?? [],
   }
   return Object.fromEntries(Object.entries(sources).map(([type, records]) => [
     type, new Map(records.map(record => [record.id, record])),
@@ -23,6 +24,7 @@ async function refresh(tx, petId) {
     vetVisits: await tx.vetVisit.findMany({ where }),
     meals: await tx.meal.findMany({ where }),
     dairyRecords: await tx.dairyRecord.findMany({ where }),
+    vaccinations: await tx.vaccination.findMany({ where }),
   }
   const findings = assessRecordQuality(animal, { asOf: new Date() })
   const existing = await tx.qualityFinding.findMany({ where: { petId } })
@@ -112,7 +114,9 @@ export function qualityReport(animal, findings) {
     counts,
     findings: findings.map(item => ({
       ...item,
-      source: expectationSources[item.ruleId] ?? null,
+      source: item.ruleId === 'vaccinationHistoryMissing'
+        ? vaccinationGuide(item.parameters.species).source
+        : expectationSources[item.ruleId] ?? null,
       records: item.records.map(record => {
         const source = sources[record.type].get(record.id)
         return {

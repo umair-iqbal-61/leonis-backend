@@ -124,8 +124,11 @@ the installed `@prisma/config` entry point uses Effect to validate local CLI
 configuration and contains no `TemplateLiteral` reference. This static review
 found no request path to the affected decoder in the inspected code. Full
 transitive reachability remains unverified. npm's offered automatic fix is a
-major Prisma downgrade. See the [dependency review](../REFERENCES.md#release-dependency-audit-follow-up)
-for a proposed development check of a scoped Effect override, pending owner approval.
+major Prisma downgrade. On 21 November 2026 the owner approved a development
+test of a scoped override to Effect `3.22.1`. The clean install, production
+dependency audit, Prisma client generation, all ten migrations and all 63
+backend tests passed. The override is a local release candidate. See the
+[dependency review](../REFERENCES.md#release-dependency-audit-follow-up) for the test scope.
 
 To change admin later in an authorized database context, grant the new existing
 username with `node scripts/storeAdmin.js grant <new-username>`, verify access,

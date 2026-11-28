@@ -24,7 +24,7 @@ test('a pet visit prompts review of absent weight information', () => {
 
 test('invalid weights are handled by validity rules instead of treated as absent', () => {
   const findings = assessRecordQuality({ ...animal, vetVisits: [visit], weight: 0 }, { asOf: '2026-10-20' })
-  assert.deepEqual(findings.map(item => item.ruleId), ['weightPositive'])
+  assert.deepEqual(findings.map(item => item.ruleId), ['weightPositive', 'vaccinationHistoryMissing'])
 })
 
 test('calving without any breeding history prompts review only for cattle', () => {
