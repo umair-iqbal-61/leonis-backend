@@ -28,7 +28,7 @@ if (!Number.isInteger(proxyHops) || proxyHops < 0 || proxyHops > 10) throw new E
 if (proxyHops > 0) app.set('trust proxy', proxyHops)
 
 app.use(cors({
-  origin: ['https://pawpal.umairiqbal.tech', 'http://localhost:5173']
+  origin: ['https://leonis.umairiqbal.tech', 'https://pawpal.umairiqbal.tech', 'http://localhost:5173']
 }))
 
 app.use(express.json())
